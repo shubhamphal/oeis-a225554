@@ -1,0 +1,16 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Solution",
+  "theorem_names": [
+    "OeisA225554.longestMate_lower_bound",
+    "OeisA225554.longestMate_deficit_cube_le",
+    "OeisA225554.eventually_le_longestMate_div",
+    "OeisA225554.oeis_a225554"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ],
+  "enable_nanoda": true
+}

@@ -1,0 +1,125 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/formalization.schema.json
+version: "v0.4"
+
+project:
+  name: "Disproof of Kotesovec's 7n/4 Asymptotic Conjecture for the King and Empress Versus King Endgame (OEIS A225554)"
+  description: >-
+    Unconditional Lean 4 disproof of Vaclav Kotesovec's 2013 asymptotic
+    conjecture on OEIS A225554, with companion AMS LaTeX paper in
+    paper/oeis_a225554.tex. Proves that the longest shortest forced checkmate
+    longestMate(n) (in White moves, White to move, no move-count draw cutoff)
+    in the king and empress (rook plus knight) versus lone king endgame on an
+    n x n chessboard satisfies longestMate(n) >= (9 / 5) * n - 32 * L^2 for all
+    n >= 13 and L >= 10 with n <= (L + 1)^3, hence
+    ((9 / 5) * n - longestMate(n))^3 <= 32768 * n^2 for all n >= 1000 and
+    liminf_{n -> infinity} longestMate(n) / n >= 9 / 5, refuting the
+    conjectured limit 7 / 4 by a strict margin of 1 / 20.
+  authors:
+    - "Shubham Milind Phal"
+    - "Gemini (Google DeepMind)"
+  license: "Apache-2.0"
+  responsible_maintainers:
+    - "Shubham Milind Phal"
+
+classification:
+  arxiv: ["math.CO", "cs.GT"]
+  msc2020: ["91A46", "05C57", "91A05", "68R05"]
+
+sources:
+  - title: "Disproof of Kotesovec's 7n/4 Asymptotic Conjecture for the King and Empress Versus King Endgame"
+    authors:
+      - "Shubham Milind Phal"
+      - "Gemini (Google DeepMind)"
+    type: "original-proof"
+    location: "paper/oeis_a225554.tex"
+    relationship: "other"
+    note: "Original complete unconditional disproof of Kotesovec's OEIS A225554 conjecture via constructive file-barrier forced mate from a corner-king central-defender position, smooth l_infinity exponential potential regularization across L ~ n^{1/3} blocks at beta = L^{-2}, a three-branch pre-rendezvous lone-empress supermartingale (drift <= 5/18), a five-interval clamped X-ray integer afterstate cover (drift <= 5/13), and exact rendezvous cancellation 18/5 - 13/5 - 1 = 0, formalized in Lean 4 from two Mathlib imports with companion AMS LaTeX paper (paper/oeis_a225554.tex, paper/oeis_a225554.pdf)."
+    license: "Apache-2.0"
+    author_endorsement: "participated"
+  - title: "Sequence A225554 in The On-Line Encyclopedia of Integer Sequences"
+    authors:
+      - "Vaclav Kotesovec"
+    id: "https://oeis.org/A225554"
+    type: "website"
+    location: "OEIS Foundation Inc., https://oeis.org/A225554 (2013)"
+    relationship: "background"
+    note: "Tabulates the longest checkmate a(n) in the king and empress versus king endgame on an n x n chessboard for 3 <= n <= 40 and states the conjecture a(n) ~ 7 * n / 4."
+    license: "unknown"
+    author_endorsement: "not-contacted"
+  - title: "Fairy chess endings on an n x n chessboard"
+    authors:
+      - "Vaclav Kotesovec"
+    type: "book"
+    location: "Electronic edition of chess booklets by Vaclav Kotesovec, vol. 8, Prague, 2013, p. 363 (2nd ed., Prague, 2017, p. 543)"
+    relationship: "background"
+    note: "Monograph recording retrograde-analysis tables and asymptotic conjectures for generalized fairy chess endgames on n x n boards, including king and empress versus king."
+    license: "unknown"
+    author_endorsement: "not-contacted"
+  - title: "An analog of the minimax theorem for vector payoffs"
+    authors:
+      - "David Blackwell"
+    type: "paper"
+    location: "Pacific Journal of Mathematics 6 (1956), no. 1, 1-8 (doi:10.2140/pjm.1956.6.1)"
+    relationship: "background"
+    note: "Foundational approachability framework for controlling multi-dimensional cumulative payoffs via directional projections."
+    license: "unknown"
+    author_endorsement: "not-contacted"
+
+automation:
+  methods:
+    - method: "agent"
+      models:
+        - "Gemini"
+      framework: "Google DeepMind multi-agent proving harness"
+      tool_setup: "Gemini multi-agent system performing two-stage directional-drift evasion discovery and integer Bellman certificate synthesis, self-contained Lean 4 formalization over two Mathlib modules without decide or native_decide, independent referee and comparator verification, and companion AMS LaTeX paper authoring."
+      cost:
+        spend_usd: "not tracked"
+        hardware: "cloud compute"
+      prompting_notes: "Problem sourced from Vaclav Kotesovec's conjecture on OEIS A225554 (2013); formalized directly over two Mathlib imports without sorry, decide, native_decide, heartbeat overrides, or custom axioms, and audited independently."
+  spend_usd: "not tracked"
+  notes: "Human author directed problem selection, prior-art verification, and submission review; Gemini agents discovered the smooth l_infinity block potential, the three-branch Stage-1 potential, the five-interval Stage-2 clamped X-ray integer certificates, and the constructive file-barrier mate proof, wrote OeisA225554.lean, and prepared paper/oeis_a225554.tex."
+
+fidelity:
+  divergences: >-
+    None. The board is Fin n x Fin n; Position tracks White's king, Black's
+    king, and an optional White empress (rook slides blocked by occupied
+    squares plus unblocked (1, 2) and (2, 1) knight leaps); Position.legal
+    enforces distinct non-adjacent kings and disjointness of the empress from
+    both kings; blackMove allows capture of an unguarded empress and forbids
+    ending in check; whiteMatesWithin excludes stalemate and counts White moves
+    including the mating move with no move-count draw cutoff; longestMate takes
+    the supremum of least forced mate lengths over legal non-checked White-to-move
+    positions with an empress present; and oeis_a225554 refutes convergence of
+    longestMate(n) / n to 7 / 4.
+
+review:
+  status: "self-assessed"
+  reviewers:
+    - "Shubham Milind Phal"
+  notes: "Verified via the Lean 4 kernel and comparator across all four exported theorems (zero sorry, zero decide or native_decide, zero maxHeartbeats overrides, depending solely on propext, Classical.choice, and Quot.sound), independent exact retrograde enumeration of a(3..6) = (3, 5, 7, 8) matching OEIS A225554 and direct verification of the Stage-1 potential, OEIS A225554 finite-difference ratios on n <= 40, and the five Stage-2 subintervals and certificate counts, and programmatic declaration-level alignment and citation verification against paper/oeis_a225554.tex."
+
+alignment:
+  namespace: "OeisA225554"
+  statements:
+    - source: "Theorem 1.1 (paper/oeis_a225554.tex); quantitative block-scale lower bound longestMate(n) >= (9 / 5) * n - 32 * L^2"
+      lean: "OeisA225554.longestMate_lower_bound"
+      module: "OeisA225554"
+      status: "proved"
+      note: "Proves (9 / 5 : R) * n - 32 * L^2 <= longestMate n for all integers n >= 13 and L >= 10 with n <= (L + 1)^3."
+    - source: "Corollary 1.2 (paper/oeis_a225554.tex); explicit O(n^{2/3}) deficit bound ((9 / 5) * n - longestMate(n))^3 <= 32768 * n^2"
+      lean: "OeisA225554.longestMate_deficit_cube_le"
+      module: "OeisA225554"
+      status: "proved"
+      note: "Proves ((9 / 5 : R) * n - longestMate n)^3 <= 32768 * n^2 for all integers n >= 1000."
+    - source: "Corollary 1.3 (paper/oeis_a225554.tex); asymptotic lower bound liminf_{n -> infinity} longestMate(n) / n >= 9 / 5"
+      lean: "OeisA225554.eventually_le_longestMate_div"
+      module: "OeisA225554"
+      status: "proved"
+      note: "Proves that for every real c < 9 / 5, eventually c <= longestMate n / n as n -> infinity."
+    - source: "Theorem 1.4 (paper/oeis_a225554.tex); disproof of Vaclav Kotesovec's 7n/4 conjecture on OEIS A225554"
+      lean: "OeisA225554.oeis_a225554"
+      module: "OeisA225554"
+      status: "proved"
+      note: "Proves not Filter.Tendsto (fun n => (longestMate n : R) / (n : R)) Filter.atTop (nhds (7 / 4 : R))."
+
+acknowledgements: "Built with Lean 4 and Mathlib by the mathlib community. Sequence A225554 and its 7n/4 asymptotic conjecture formulated by Vaclav Kotesovec (2013)."

@@ -1,0 +1,1208 @@
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{array,booktabs}
+\usepackage{enumitem}
+\usepackage[margin=1in]{geometry}
+\usepackage[expansion=false]{microtype}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+
+\emergencystretch=1.5em
+\raggedbottom
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\numberwithin{equation}{section}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\cI}{\mathcal{I}}
+\newcommand{\cS}{\mathcal{S}}
+\newcommand{\cV}{\mathcal{V}}
+\newcommand{\cW}{\mathcal{W}}
+\newcommand{\cX}{\mathcal{X}}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\lu}{\char`\_\allowbreak}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\leandecl}[2]{\texttt{#1} (\texttt{L#2})}
+
+\title[Disproof of Kot\v{e}\v{s}ovec's 7n/4 Conjecture for OEIS A225554]{Disproof of Kot\v{e}\v{s}ovec's $7n/4$ Asymptotic Conjecture\\for the King and Empress Versus King Endgame}
+
+\author{Shubham Milind Phal}
+\author{Gemini (Google DeepMind)}
+
+\subjclass[2020]{Primary 91A46, 05C57; Secondary 91A05, 68R05}
+\keywords{Combinatorial game theory, generalized chess, fairy chess endgames, king and empress versus king, OEIS A225554, retrograde distance to mate, directional drift, exponential potential, Blackwell approachability, Lean 4 formalization}
+
+\begin{document}
+
+\begin{abstract}
+Let $a(n)$ (OEIS sequence A225554) denote the maximum length of a shortest
+forced checkmate, counted in White moves with White to move and no move-count
+draw cutoff, in the king and empress versus lone king endgame on an $n \times n$
+chessboard, where the empress combines the moves of a rook and a knight. On the
+basis of exact retrograde-analysis values through $n = 40$ (for which
+$a(40) = 68 = 1.70\,n$), V\'aclav Kot\v{e}\v{s}ovec conjectured in 2013 that
+$a(n) \sim \frac{7}{4} n$ as $n \to \infty$. We refute this conjecture by
+proving unconditionally that
+\[
+  \liminf_{n \to \infty} \frac{a(n)}{n} \ge \frac{9}{5}
+  = \frac{7}{4} + \frac{1}{20},
+\]
+together with the explicit non-asymptotic bound
+$a(n) \ge \frac{9}{5} n - 32\,n^{2/3}$ for every $n \ge 1000$ (stated
+polynomially as $\bigl(\frac{9}{5} n - a(n)\bigr)^3 \le 32768\,n^2$). Starting
+from the position with White king at $(0, 0)$, Black king at
+$(\lfloor n/2 \rfloor, \lfloor n/2 \rfloor)$, and White empress at $(1, 0)$, we
+show that White can force checkmate on every $n \times n$ board with $n \ge 13$
+while no checkmate exists anywhere in the interior $\{1, \dots, n - 2\}^2$. To
+construct an evasion strategy for Black against an arbitrary White mating
+policy, we regulate the two-dimensional displacement of Black's king using a
+smooth $\ell_\infty$ moment-generating potential
+$Z_\beta(x, y) = e^{\beta x} + e^{-\beta x} + e^{\beta y} + e^{-\beta y}$
+updated across blocks of $L \asymp n^{1/3}$ moves at inverse temperature
+$\beta = L^{-2}$. Prior to king rendezvous (Chebyshev separation at least $4$),
+a three-branch closed-form directional potential shows that White's empress
+alone moves Black at most $\frac{5}{18}$ per empress move while White's king
+moves introduce zero net drift. After king rendezvous, a five-interval cover of
+the octant-reduced directional simplex $[\frac{1}{2}, 1]$ by bounded integer
+afterstate potentials---valid even if the empress is allowed to pass and check
+through both kings---caps Black's directional drift at $\frac{5}{13}$ per move.
+Combining the pre-rendezvous king-march bound, the pre-rendezvous empress-move
+bound, and the post-rendezvous drift bound eliminates the unknown rendezvous
+displacement identically via $\frac{18}{5} - \frac{13}{5} - 1 = 0$, yielding
+the $\frac{9}{5} n - O(n^{2/3})$ lower bound. Every definition, theorem, and
+certificate check is formally verified in Lean~4 from only two Mathlib modules.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+\subsection{Background and problem statement}\label{subsec:bg}
+
+By Zermelo's classical determinacy theorem~\cite{Zermelo13}, every position in
+a finite two-player zero-sum chess endgame of perfect information is either a
+forced win for White within a finite minimum number of moves, a forced win for
+Black, or a draw under optimal play. Following the introduction of exhaustive
+computer retrograde analysis for chess endgames by Thompson~\cite{Thompson86},
+it became possible to tabulate exact maximal distance-to-mate values $a(n)$ for
+fixed material configurations on an $n \times n$ chessboard as a function of
+the board side $n$. Whereas general $n \times n$ chess with unbounded material
+is EXPTIME-complete by the theorem of Fraenkel and
+Lichtenstein~\cite{FraenkelLichtenstein81}, fixed-material endgames have state
+space of polynomial size $O(n^{2k})$ (where $k$ is the number of pieces) and
+exhibit rich geometric asymptotics as $n \to \infty$.
+
+The systematic study of exact maximal mate lengths $a(n)$ on $n \times n$
+boards for both orthodox and fairy chess endgames was carried out by
+Kot\v{e}\v{s}ovec~\cite{Kotesovec01,Kotesovec13book,Kotesovec13,Kotesovec13sisters}
+(see also Telesin~\cite{Telesin83} and the recent rigorous analysis of the
+king, bishop, and knight endgame on large boards by
+W\"astlund~\cite{Wastlund25}). In May 2013, Kot\v{e}\v{s}ovec contributed the
+family of OEIS sequences A225551--A225557~\cite{Kotesovec13sisters} recording
+the longest forced checkmate (in White moves, counting the mating move, with no
+fifty-move draw rule) on an $n \times n$ board for fundamental three- and
+four-piece endgames, including king and queen versus king (A225551, conjectured
+$a(n) \sim \frac{3}{2} n$), king and rook versus king (A225552, conjectured
+$a(n) \sim \frac{7}{3} n$), king and amazon (queen plus knight) versus king
+(A225553, where the amazon mates unaided in $\lfloor (n + 2)/2 \rfloor$ moves
+for $n \ge 4$), king and empress versus king (A225554), king and princess
+(bishop plus knight) versus king (A225555), king, bishop, and knight versus
+king (A225556, studied in~\cite{Telesin83,Wastlund25}), and king and two
+bishops versus king (A225557).
+
+An \emph{empress} (also known in fairy chess as a \emph{chancellor} or
+\emph{marshal}) combines the orthogonal sliding move of a rook---blocked by any
+intervening piece---with the unblocked $(1, 2)$ and $(2, 1)$ leap of a knight.
+Unlike an amazon, a lone empress cannot checkmate a lone king in the interior
+of the board and requires the assistance of White's king to confine and mate
+Black on the boundary (except in corner configurations where the board edge
+itself removes escape squares). In OEIS A225554~\cite{Kotesovec13} (and in his
+monograph~\cite[p.~363; 2nd ed., p.~543]{Kotesovec13book}), Kot\v{e}\v{s}ovec
+computed the exact values of the longest forced checkmate $a(n)$ for king and
+empress versus king across $3 \le n \le 40$:
+\begin{align*}
+  \bigl(a(n)\bigr)_{n=3}^{40}
+  = (&3, 5, 7, 8, 10, 11, 13, 14, 16, 18, 19, 21, 23, 25, 26, 28, 30, 32, 34, 35, \\
+     &37, 39, 41, 43, 44, 46, 48, 50, 52, 53, 55, 57, 59, 61, 63, 64, 66, 68),
+\end{align*}
+and formulated the asymptotic conjecture
+\begin{equation}\label{eq:conj}
+  a(n) \sim \frac{7}{4} n \qquad (n \to \infty).
+\end{equation}
+
+Inspecting the first differences $\Delta a(n) = a(n) - a(n - 1) \in \{1, 2\}$
+already reveals the mechanism behind the discrepancy. The completed runs of
+consecutive increments $\Delta a(n) = 2$ separated by single increments
+$\Delta a(n) = 1$ have lengths $2, 1, 1, 2, 3, 4, 4, 4, 5$ on $3 \le n \le 40$
+(followed by two trailing increments of $2$ at $n = 39, 40$), so the local
+slope climbs steadily from $1.50$ through $\frac{7}{4} = 1.75$ and
+$\frac{9}{5} = 1.80$ to $\frac{11}{6} \approx 1.833$; over the second half of
+the published table one already has
+$(a(40) - a(19))/21 = 38/21 \approx 1.8095 > \frac{9}{5} > \frac{7}{4}$, even
+though the global ratio $a(40)/40 = 1.70$ remains depressed by a negative
+sublinear correction (see Section~\ref{subsec:sharp}).
+
+\subsection{Main results}\label{subsec:main}
+
+Let $\mathrm{longestMate}(n) \in \N$ be the exact maximum length of a shortest
+forced checkmate in king and empress versus king on the $n \times n$ board
+$\{0, \dots, n - 1\}^2$, defined formally in Section~\ref{subsec:rules}
+(\leandecl{longestMate}{122}). Our main quantitative theorem establishes an
+unconditional lower bound with leading slope $\frac{9}{5} = 1.80$ and an
+explicit $O(n^{2/3})$ remainder.
+
+\begin{theorem}[Quantitative block-scale lower bound]\label{thm:block-lb}
+For every pair of integers $n \ge 13$ and $L \ge 10$ satisfying
+$n \le (L + 1)^3$,
+\[
+  \mathrm{longestMate}(n) \ge \frac{9}{5} n - 32\,L^2.
+\]
+Formally proved as \leandecl{longestMate\lu lower\lu bound}{4002}.
+\end{theorem}
+
+Choosing the unique integer $L \ge 10$ with $L^3 \le n < (L + 1)^3$ yields an
+explicit parameter-free lower bound for all $n \ge 1000$.
+
+\begin{corollary}[Explicit $O(n^{2/3})$ deficit bound]\label{cor:deficit}
+For every integer $n \ge 1000$,
+\[
+  \left(\frac{9}{5} n - \mathrm{longestMate}(n)\right)^3 \le 32768\,n^2,
+\]
+that is, $\mathrm{longestMate}(n) \ge \frac{9}{5} n - 32\,n^{2/3}$. Formally
+proved as \leandecl{longestMate\lu deficit\lu cube\lu le}{4012}.
+\end{corollary}
+
+Dividing by $n$ and letting $n \to \infty$ separates
+$\mathrm{longestMate}(n)/n$ from Kot\v{e}\v{s}ovec's conjectured limit
+$\frac{7}{4}$ by a strict asymptotic margin of
+$\frac{9}{5} - \frac{7}{4} = \frac{1}{20}$.
+
+\begin{corollary}[Asymptotic lower bound]\label{cor:liminf}
+For every real number $c < \frac{9}{5}$, there exists $N \in \N$ such that
+$\mathrm{longestMate}(n)/n \ge c$ for all $n \ge N$; equivalently,
+$\liminf_{n \to \infty} \mathrm{longestMate}(n)/n \ge \frac{9}{5}$. Formally established as
+\leandecl{eventually\lu le\lu longest\allowbreak Mate\lu div}{4031}.
+\end{corollary}
+
+\begin{theorem}[Disproof of Kot\v{e}\v{s}ovec's conjecture, OEIS A225554]\label{thm:disproof}
+The normalized sequence $\mathrm{longestMate}(n)/n$ does not converge to
+$\frac{7}{4}$ as $n \to \infty$, refuting~\eqref{eq:conj}. Formally proved as
+\leandecl{oeis\lu a225554}{4063}.
+\end{theorem}
+
+\subsection{Proof overview and key difficulties}\label{subsec:overview}
+
+An asymptotic \emph{lower} bound on $\mathrm{longestMate}(n)$ must hold
+against \emph{all} possible White strategies simultaneously: one must
+exhibit a legal non-checked starting position $p_0$ from which (i) White
+genuinely has a forced checkmate (so $p_0$ enters the defining supremum), and (ii) Black has a responsive evasion strategy
+delaying checkmate for at least $\frac{9}{5} n - o(n)$ moves regardless of how
+White coordinates the king and empress.
+
+We take $p_0$ to have White king $W_0 = (0, 0)$ in a corner, Black king
+$B_0 = (c, c)$ at the center $c = \lfloor n/2 \rfloor$, and White empress
+$E_0 = (1, 0)$. Since no legal position with $B \in \{1, \dots, n - 2\}^2$ is
+checkmate (Lemma~\ref{lem:interior}), White cannot mate Black until the
+Chebyshev displacement
+\[
+  M(B) = \max\bigl(|B_x - c|,\, |B_y - c|\bigr)
+\]
+reaches at least $c - 1$. Naive one-dimensional tracking of $M(B)$ fails: at
+every move White can push Black orthogonally in either the $x$- or the
+$y$-direction, and if Black greedily minimizes $M(B)$ alone, White alternates
+horizontal and vertical threats along the diagonal $|B_x - c| = |B_y - c|$ to
+drive $B$ at rate $\frac{1}{2}$ per move, detecting only a bound of
+$\frac{3}{2} n < \frac{7}{4} n$.
+
+To defeat coordinate-switching policies in the spirit of Blackwell's
+approachability theory for vector-payoff games~\cite{Blackwell56}, we replace
+$M(B)$ by the smooth $\ell_\infty$ exponential potential
+\[
+  Z_\beta(x, y) = e^{\beta x} + e^{-\beta x} + e^{\beta y} + e^{-\beta y},
+  \qquad \beta = L^{-2},
+\]
+with normalized gradient
+$u = \nabla (\beta^{-1} \log Z_\beta)(x, y) = (u_1, u_2)$ lying in the $\ell_1$
+unit ball $|u_1| + |u_2| \le 1$. Freezing $u$ at the start of each block of
+$L \asymp n^{1/3}$ moves converts the two-dimensional evasion problem into a
+one-dimensional directional drift game in which Black minimizes
+$\langle u, \Delta B \rangle$, up to an additive second-order curvature penalty
+of $\beta L^2 = 1$ per block ($O(L^{-1})$ per move) and a boundary slack of
+$2/\beta = 2 L^2$ (Section~\ref{sec:mgf}).
+
+Within each frozen-direction block, the endgame splits into two stages:
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+  \item \emph{Stage~1 (pre-rendezvous, Section~\ref{sec:stage1}).} While the
+    Chebyshev separation between the two kings is at least $4$ and
+    $M(B) \le c - 2$, White's king never restricts any of Black's eight
+    candidate steps and never guards an adjacent empress. After normalizing $u$
+    by the dihedral group $D_4$ to $0 \le u_y \le u_x$ with
+    $u_x + u_y \le 1$, a three-branch closed-form potential
+    $\Phi_1(\ell_x, \ell_y; e_x, e_y)$ with
+    $(\ell_x, \ell_y) = \frac{18}{5}(u_x, u_y)$ anchored at the critical
+    relative empress square $(e_x, e_y) = (-1, -3)$ satisfies
+    $\frac{18}{5}\langle u, \Delta B \rangle + \Delta \Phi_1 \le 0$ whenever
+    White moves the king (including discovered checks) and
+    $\frac{18}{5}\langle u, \Delta B \rangle + \Delta \Phi_1 \le 1$ whenever
+    White moves the empress. Hence if White makes $K_1$ king moves and $E_1$
+    empress moves before the separation first drops to at most $3$ (or $M(B)$
+    reaches $c - 1$) at position $p_1$ with $r = M(B_1)$, then
+    $r \le \frac{5}{18} E_1 + O((K_1 + E_1)/L + L^2)$ while simultaneously
+    $K_1 \ge c - r - 3$. Note that a lone empress genuinely can herd a lone
+    king toward the edge (at rate up to $\frac{1}{3}$ along a coordinate axis),
+    so White is free to choose any rendezvous radius $r \in [0, c - 1]$.
+  \item \emph{Stage~2 (post-rendezvous, Section~\ref{sec:stage2}).} Once
+    White's king joins the attack, White can drive Black faster than
+    $\frac{5}{18}$ per move (achieving drift $\frac{5}{14} \approx 0.3571$ at
+    $u = (\frac{4}{7}, \frac{3}{7})$; see Section~\ref{subsec:sharp}). We prove
+    that for every $u$ with $|u_1| + |u_2| \le 1$, Black can cap the amortized
+    directional drift at $\frac{5}{13} \approx 0.3846$ per move. We strengthen
+    White by granting an unblocked (X-ray) empress that slides and checks
+    through both kings, clamp relative coordinates of White's king to
+    $[-4, 4]^2$ and of the empress to $[-5, 5]^2$ via a sound finite-state
+    relational abstraction, and partition the octant simplex
+    $\alpha = u_x / (u_x + u_y) \in [\frac{1}{2}, 1]$ into five rational
+    subintervals
+    \[
+      \left[\frac{13}{26}, \frac{14}{26}\right], \quad
+      \left[\frac{7}{13}, \frac{8}{13}\right], \quad
+      \left[\frac{8}{13}, \frac{10}{13}\right], \quad
+      \left[\frac{10}{13}, \frac{12}{13}\right], \quad
+      \left[\frac{12}{13}, \frac{13}{13}\right].
+    \]
+    On each subinterval a sparse integer afterstate potential $g_i$ (having
+    only $72, 254, 283, 279, 233$ nonzero entries respectively, bounded by
+    $2 S$ for $S \in \{26, 13\}$) obeys the minimax Bellman inequality with
+    drift $P/S = \frac{5}{13}$ uniformly, while for
+    $s = |u_1| + |u_2| \le \frac{5}{13}$ every legal Black step already obeys
+    $\langle u, \Delta B \rangle \le s \le \frac{5}{13}$. Applying Stage~2 from
+    $p_1$ over the remaining $m_2 = m - K_1 - E_1$ moves forces
+    $c - 1 - r \le \frac{5}{13} m_2 + O(m_2/L + L^2)$. Forming the positive
+    combination
+    \[
+      \frac{18}{5} r + \frac{13}{5}(c - 1 - r) + (c - r - 3)
+      = \frac{18}{5} c - \frac{28}{5}
+    \]
+    cancels $r$ identically via $\frac{18}{5} = 1 + \frac{13}{5}$, yielding
+    $m = K_1 + E_1 + m_2 \ge \frac{9}{5} n - O(n^{2/3})$ uniformly in $r$
+    (Section~\ref{sec:cancel}).
+\end{enumerate}
+
+\section{Rules, Finiteness, Interior Escape, and Constructive Forced Mate}\label{sec:rules}
+
+\subsection{Formal game model and finiteness of \texorpdfstring{$\mathrm{longestMate}(n)$}{longestMate(n)}}\label{subsec:rules}
+
+For $n \in \N$, let $\cS_n = \{0, \dots, n - 1\}^2$ be the set of squares of
+the $n \times n$ board (\leandecl{Square}{53}). A position $p = (W, B, E)$
+(\leandecl{Position}{56}) consists of White's king $W \in \cS_n$, Black's king
+$B \in \cS_n$, and an optional White empress
+$E \in \cS_n \sqcup \{\mathrm{none}\}$. Set $d(x, y) = \max(x, y) - \min(x, y)
+= |x - y|$ (\leandecl{distance}{65}) and write strict betweenness as
+$\min(x, z) < y < \max(x, z)$ (\leandecl{between}{68}). A \emph{king step}
+(\leandecl{kingStep}{71}) from $a$ to $b$ requires $a \ne b$,
+$|a_1 - b_1| \le 1$, and $|a_2 - b_2| \le 1$. Given an occupancy predicate
+$\Omega$ on $\cS_n$, an \emph{empress step} (\leandecl{empressStep}{75}) from
+$a$ to $b$ holds if either $\{|a_1 - b_1|, |a_2 - b_2|\} = \{1, 2\}$ (knight
+leap), or $a_1 = b_1$, $a_2 \ne b_2$, and $\neg \Omega(a_1, j)$ for all
+$\min(a_2, b_2) < j < \max(a_2, b_2)$ (vertical rook slide), or $a_2 = b_2$,
+$a_1 \ne b_1$, and $\neg \Omega(i, a_2)$ for all
+$\min(a_1, b_1) < i < \max(a_1, b_1)$ (horizontal rook slide).
+
+A position $p = (W, B, E)$ is \emph{legal} (\leandecl{Position.legal}{85}) if
+$\max(|W_1 - B_1|, |W_2 - B_2|) \ge 2$ and, when $E = \mathrm{some}(e)$,
+$e \ne W$ and $e \ne B$. Black is \emph{in check}
+(\leandecl{Position.blackInCheck}{91}) if $E = \mathrm{some}(e)$ and $e$ has an
+empress step to $B$ under occupancy $\Omega(s) \iff (s = W)$. A \emph{White
+move} $p \to q$ (\leandecl{whiteMove}{95}) leads to a legal position $q$ with
+$B_q = B_p$ either by stepping $W_p$ one king step (preserving $E$) or by
+moving $E_p = \mathrm{some}(e)$ to $E_q = \mathrm{some}(e')$ via an empress
+step under occupancy $\Omega(s) \iff (s \in \{W_p, B_p\})$ (preserving $W$). A
+\emph{Black move} $q \to r$ (\leandecl{blackMove}{103}) leads to a legal
+position $r$ not in check with $W_r = W_q$, $B_r$ one king step from $B_q$, and
+$E_r = \mathrm{none}$ if $E_q = \mathrm{some}(B_r)$ (capture) and $E_r = E_q$
+otherwise. A position $q$ is \emph{checkmate} (\leandecl{checkmate}{109}) if
+Black is in check in $q$ and has no legal Black move.
+
+Forced mate within $m$ White moves (\leandecl{whiteMatesWithin}{114}) is
+defined recursively by $\mathrm{Win}_0(p) = \mathrm{False}$ and, for $m \ge 0$,
+\begin{align*}
+  \mathrm{Win}_{m+1}(p) \iff \exists q,\ &\mathrm{whiteMove}(p, q) \land
+    \Bigl(\mathrm{checkmate}(q) \lor \bigl((\exists r,\,
+      \mathrm{blackMove}(q, r)) \\
+    &\land \forall r,\, \mathrm{blackMove}(q, r) \Rightarrow
+      \mathrm{Win}_m(r)\bigr)\Bigr).
+\end{align*}
+Requiring $\exists r,\, \mathrm{blackMove}(q, r)$ in the non-checkmate branch
+excludes stalemate. The longest shortest forced checkmate
+(\leandecl{longestMate}{122}) is
+\begin{align*}
+  \mathrm{longestMate}(n) = \sup\bigl\{m \in \N :
+    &\,\exists p = (W, B, \mathrm{some}(e)),\ p\text{ legal}, \\
+    &\,\neg \mathrm{blackInCheck}(p),\ m = \min\{k : \mathrm{Win}_k(p)\}\bigr\}.
+\end{align*}
+
+\begin{lemma}[Finiteness and capture-draw property]\label{lem:finite}
+See \leandecl{not\lu whiteMatesWithin\lu none}{234},
+\leandecl{longestMate\lu bddAbove}{413}, and
+\leandecl{exists\lu least\lu le\lu longestMate}{421}. Let $n \in \N$.
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+  \item If $E_p = \mathrm{none}$, then $\neg \mathrm{Win}_m(p)$ for every
+    $m \in \N$.
+  \item The sets $\cW_k = \{p : \mathrm{Win}_k(p)\}$ satisfy
+    $\cW_k \subseteq \cW_{k+1}$ and stabilize at some $k \le N = n^4(n^2 + 1)$
+    in the sense that $\bigcup_{m \ge 0} \cW_m = \cW_k$. Consequently, every
+    minimum mate length is at most $N$, the defining set of
+    $\mathrm{longestMate}(n)$ is bounded above, and for every legal non-checked
+    position $p$ with $E_p \ne \mathrm{none}$ admitting some $k$ with
+    $\mathrm{Win}_k(p)$, there exists $m \le \mathrm{longestMate}(n)$ with
+    $\mathrm{Win}_m(p)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(1) By induction on $m$: any White move preserves $E = \mathrm{none}$, no
+position with $E = \mathrm{none}$ is in check (hence none is checkmate), and
+any Black move preserves $E = \mathrm{none}$.
+
+(2) Monotonicity $\cW_k \subseteq \cW_{k+1}$ holds by induction on $k$, and if
+$\cW_{k+1} \subseteq \cW_k$, then $\cW_m \subseteq \cW_k$ for all $m$ by
+induction on $m$. Identifying positions with
+$\cS_n \times \cS_n \times (\cS_n \sqcup \{\mathrm{none}\})$ of cardinality
+$N = n^4(n^2 + 1)$, if $|\cW_k| < |\cW_{k+1}|$ held for every $0 \le k \le N$,
+then $|\cW_{N+1}| \ge N + 1 > N$, a contradiction. Thus $\cW_{k+1} = \cW_k$ for
+some $k \le N$, so every least witness $m$ satisfies $m \le k \le N$. For any
+winning legal non-checked $p$ with $E_p \ne \mathrm{none}$, the least $m$ with
+$\mathrm{Win}_m(p)$ belongs to the defining set and thus obeys
+$m \le \mathrm{longestMate}(n)$.
+\end{proof}
+
+\subsection{Absence of interior checkmates}\label{subsec:interior}
+
+Write $\cX(f_x, f_y; t_x, t_y)$ (\leandecl{xXMv0}{173}) for the unblocked
+(X-ray) empress attack relation on $\Z^2$:
+\[
+  \cX(f_x, f_y; t_x, t_y) \iff
+  (f_x = t_x) \lor (f_y = t_y) \lor
+  \bigl(\{|f_x - t_x|, |f_y - t_y|\} = \{1, 2\}\bigr).
+\]
+Every legal empress step from $a$ to $b$ implies $\cX(a_1, a_2; b_1, b_2)$, so
+by contraposition $\neg \cX(e_1, e_2; b_1, b_2)$ precludes check regardless of
+White's king position.
+
+\begin{lemma}[No interior checkmate]\label{lem:interior}
+Let $p = (W, B, E)$ be a legal position on the $n \times n$ board with
+$1 \le B_1 \le n - 2$ and $1 \le B_2 \le n - 2$. Then $p$ is not checkmate.
+Formally proved as \leandecl{not\lu checkmate\lu interior}{249}.
+\end{lemma}
+
+\begin{proof}
+Suppose $E = \mathrm{some}(e)$ checks $B$, so $e \ne B$,
+$\max(|W_1 - B_1|, |W_2 - B_2|) \ge 2$, and $\cX(e_1, e_2; B_1, B_2)$. Since
+$B \in \{1, \dots, n - 2\}^2$, all eight steps $B + (d_x, d_y)$ with
+$(d_x, d_y) \in \{-1, 0, 1\}^2 \setminus \{(0, 0)\}$ remain in $\cS_n$. If
+$\max(|e_1 - B_1|, |e_2 - B_2|) \le 1$ and
+$\max(|W_1 - e_1|, |W_2 - e_2|) \ge 2$, Black legally captures $e$, leaving
+$E = \mathrm{none}$ (not in check). Otherwise we inspect
+$\cX(e_1, e_2; B_1, B_2)$:
+\begin{itemize}[leftmargin=2em]
+  \item \emph{Vertical rook check ($e_1 = B_1$, $e_2 \ne B_2$).} If
+    $|e_2 - B_2| = 1$, non-capturability with king separation $\ge 2$ forces
+    $W_2 = B_2 \pm 2$; then $(B_1 - 1, B_2)$ and $(B_1 + 1, B_2)$ both evade
+    $\cX(e_1, e_2; \cdot)$ and are at Chebyshev distance $\ge 2$ from $W$. If
+    $|e_2 - B_2| = 2$, all four diagonal neighbors $B + (\pm 1, \pm 1)$ evade
+    $\cX(e_1, e_2; \cdot)$ (at offsets $(\pm 1, \mp 1)$ and $(\pm 1, \mp 3)$
+    from $e$), and no single king $W \ne B$ lies within Chebyshev distance $1$
+    of $(B_1 - 1, B_2 - 1)$, $(B_1 + 1, B_2 + 1)$, and $(B_1 - 1, B_2 + 1)$
+    simultaneously. If $|e_2 - B_2| \ge 3$, then $(B_1 - 1, B_2)$,
+    $(B_1 + 1, B_2)$, and the farther of $(B_1 - 1, B_2 \pm 1)$ from $e_2$ all
+    evade $\cX(e_1, e_2; \cdot)$ (the vertical offset is $\ge 4$); covering
+    both $(B_1 \pm 1, B_2)$ with a single king forces $W_1 = B_1$ and
+    $|W_2 - B_2| \le 1$, contradicting $\max(|W_1 - B_1|, |W_2 - B_2|) \ge 2$.
+  \item \emph{Horizontal rook check ($e_2 = B_2$, $e_1 \ne B_1$).} Symmetric by
+    swapping coordinates.
+  \item \emph{Knight check ($|e_1 - B_1| = 1$, $|e_2 - B_2| = 2$).} If
+    $e_1 = B_1 + 1$, the three neighbors $(B_1 - 1, B_2)$, $(B_1, B_2 - 1)$,
+    and $(B_1, B_2 + 1)$ evade $\cX(e_1, e_2; \cdot)$ (offsets $(-2, \mp 2)$,
+    $(-1, -3)$, $(-1, -1)$ up to sign); covering all three forces $W_2 = B_2$
+    and $W_1 \in \{B_1 - 1, B_1\}$, contradicting king separation. If
+    $e_1 = B_1 - 1$, reflect horizontally.
+  \item \emph{Knight check ($|e_1 - B_1| = 2$, $|e_2 - B_2| = 1$).} Symmetric
+    by swapping coordinates.
+\end{itemize}
+In every case Black has a legal reply, so $p$ is not checkmate.
+\end{proof}
+
+\subsection{Constructive forced checkmate from the central position}\label{subsec:mate}
+
+For $n \ge 13$, put $c = \lfloor n/2 \rfloor \ge 6$ and define the canonical
+starting position (\leandecl{centralPos}{1084})
+\[
+  p_0(n) = \bigl((0, 0),\, (c, c),\, \mathrm{some}(1, 0)\bigr).
+\]
+This position is legal, has $E \ne \mathrm{none}$, and is not in check because
+$c \ge 6$ implies $1 \ne c$, $0 \ne c$, and $\{c - 1, c\} \ne \{1, 2\}$.
+
+\begin{proposition}[Constructive forced checkmate]\label{prop:mate}
+For every integer $n \ge 13$, there exists $k \in \N$ such that
+$\mathrm{Win}_k(p_0(n))$. Formally established as
+\leandecl{centralPos\lu mates}{1103}.
+\end{proposition}
+
+\begin{proof}
+Define the barrier invariant $\cI(p)$ (\leandecl{MateInv}{432}) to hold when
+$p$ has $W = (w_x, w_y)$, $B = (b_x, b_y)$, and $E = \mathrm{some}(e_x, e_y)$, is legal, is
+not in check, and obeys
+\[
+  1 \le e_x \le n - 2, \qquad w_x \le e_x - 1, \qquad b_x \ge e_x + 1, \qquad
+  e_y \in \{0, 1, n - 2, n - 1\}.
+\]
+On move~$1$ from $p_0(n)$, White slides the empress horizontally from $(1, 0)$
+to $(c - 1, 0)$ (unblocked since $W_0 = (0, 0)$ and $B_0 = (c, c)$ with
+$c > 0$). Black has the legal reply $(c + 1, c + 1)$, and every legal reply
+$(b_x', b_y')$ avoids file $c - 1$ (swept vertically by $(c - 1, 0)$) and thus
+satisfies $b_x' \ge c = (c - 1) + 1$, entering $\cI$.
+
+From any state $p \in \cI$, define the edge-proximity predicate
+$\mathrm{Close}(e_y, b_y)$ to hold when either $e_y \le 1$ and $b_y \le 3$, or
+$e_y \ge n - 2$ and $b_y \ge n - 4$, and define the opposition predicate
+\[
+  \mathrm{Ready}_1(w_y, b_x, b_y) \iff (w_y = b_y) \lor
+  \bigl(b_x = n - 1 \land
+    ((b_y = n - 1 \land w_y = n - 2) \lor (b_y = 0 \land w_y = 1))\bigr).
+\]
+Whenever $\neg \mathrm{Close}(e_y, b_y)$ holds, $|e_y - b_y| \ge 3$ and hence
+$|e_y - b_y'| \ge 2$ for all $|b_y' - b_y| \le 1$, so the empress on file $e_x$
+or $e_x + 1$ cannot be captured and sweeps its entire file (as $w_x < e_x$).
+White executes the first applicable clause (\leandecl{mate\lu step}{991}):
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+  \item If $\mathrm{Close}(e_y, b_y)$: slide $E$ vertically to $(e_x, n - 1)$
+    if $e_y \le 1$, or to $(e_x, 0)$ if $e_y \ge n - 2$ (unblocked since
+    $w_x < e_x < b_x$). As $n \ge 13$, $|e_y' - b_y| \ge n - 4 \ge 9$, ensuring
+    $\neg \mathrm{Close}(e_y', b_y')$ after every Black reply.
+  \item Else if $b_x \ge e_x + 2$: slide $E$ to $(e_x + 1, e_y)$, shrinking
+    Black's half-board without checking or stalemating.
+  \item Else if $w_x < e_x - 1$: step $W$ horizontally to $(w_x + 1, w_y)$,
+    maintaining $w_x' \le e_x - 1 < e_x < b_x$.
+  \item Else if $\mathrm{Ready}_1(w_y, b_x, b_y)$ (with $w_x = e_x - 1$ and
+    $b_x = e_x + 1$): slide $E$ to $(e_x + 1, e_y)$, delivering vertical check
+    along file $b_x$. If $b_x = n - 1$, every neighbor on file $n - 1$ is
+    checked by $E$ and every neighbor on file $n - 2$ is guarded by
+    $W = (n - 3, w_y)$, giving checkmate; if $b_x \le n - 2$, Black must
+    retreat to file $b_x + 1 = (e_x + 1) + 1$, remaining in $\cI$ with $e_x$
+    incremented by $1$.
+  \item Else ($w_x = e_x - 1$, $b_x = e_x + 1$, $\neg \mathrm{Close}$,
+    $\neg \mathrm{Ready}_1$): if $|w_y - b_y| = 1$, play the one-square
+    vertical waiting move $e_y' = 1 - e_y$ (for $e_y \le 1$) or
+    $e_y' = 2 n - 3 - e_y$ (for $e_y \ge n - 2$), staying in
+    $\{0, 1, n - 2, n - 1\}$ with $|e_y' - b_y| \ge 3$ and preserving
+    $\mathrm{Close}(e_y', b_y') = \mathrm{Close}(e_y, b_y')$; if
+    $|w_y - b_y| \ge 2$, step $W$ vertically toward $b_y$. No stalemate occurs:
+    if $b_x < n - 1$, $(b_x + 1, b_y)$ is legal, while if $b_x = n - 1$,
+    excluding $(b_y, w_y) \in \{(n - 1, n - 2), (0, 1)\}$ yields a legal
+    vertical step $(n - 1, b_y \pm 1)$.
+\end{enumerate}
+
+To prove termination, set $S = 3 n + 6$ and assign to each $p \in \cI$ the
+non-negative integer variant (\leandecl{mateMeas}{438})
+\[
+  \mu(p) = \bigl((n - 2 - e_x)\,n + (e_x - 1 - w_x)\bigr) \cdot 6 S + \sigma(p),
+\]
+where $0 \le \sigma(p) < 6 S$ is defined by $\sigma = \one_{\mathrm{Close}}$
+when $w_x < e_x - 1$, and when $w_x = e_x - 1$ by $\sigma = 0$ if
+$(b_x \ge e_x + 2 \lor \mathrm{Ready}_1) \land \neg \mathrm{Close}$,
+$\sigma = 3 S$ if $\mathrm{Ready}_1 \land \mathrm{Close}$, and on the remaining
+states with $w_y < b_y$ by
+\[
+  \sigma = \eta_+(w_y, b_y, e_y)\,S + 3(n - w_y) + \rho_+(w_y, b_y, e_y),
+\]
+with $\eta_+ = 4$ if $e_y \le 1$ and $w_y + b_y \le 7$, $\eta_+ = 2$ if
+$e_y \ge n - 2$, and $\eta_+ = 0$ otherwise, and $\rho_+ = 1$ if
+$\mathrm{Close}$, $\rho_+ = 2$ if $\neg \mathrm{Close} \land (w_y + 1 = b_y)$,
+and $\rho_+ = 0$ otherwise (symmetrically for $w_y > b_y$, replacing
+$n - w_y$ by $w_y + 1$, $w_y + b_y \le 7$ by $w_y + b_y \ge 2 n - 9$, and
+swapping $e_y \le 1$ with $e_y \ge n - 2$).
+
+Every clause strictly decreases $\mu$: clauses~(2) and~(4) decrease
+$(n - 2 - e_x) n + (e_x - 1 - w_x)$ by at least $1$; clause~(3) decreases
+$e_x - 1 - w_x$ by $1$ at fixed $e_x$; clause~(1) drops $\sigma$ from $1$ to
+$0$ (if $w_x < e_x - 1$), from $3 S$ to at most $2 S + 3 n + 2 < 3 S$ (if
+$\mathrm{Ready}_1$), from $\eta_+ = 4$ to $\eta_+ = 2$ (if
+$e_y \le 1, b_y \le 3, w_y < b_y$), and from $\eta_+ = 2$ to $\eta_+ = 0$ (if
+$e_y \ge n - 2, b_y \ge n - 4, w_y < b_y$, as $n \ge 13$ gives
+$b_y' \ge n - 5 \ge 8$ and $w_y + b_y' > 7$), and symmetrically for
+$w_y > b_y$; the waiting move in clause~(5) drops $\sigma$ to $0$ if Black
+retreats or enters $\mathrm{Ready}_1$, drops $\rho_+$ from $2$ to $1$ if Black
+enters $\mathrm{Close}$ at fixed $\eta_+$, or drops $\rho_+$ from $2$ to $0$
+when $b_y' = w_y + 2$ (without increasing $\eta_+$); and the vertical king step
+in clause~(5) preserves $w_y' \le b_y'$, never decreases $w_y + b_y$ (entering
+$\mathrm{Ready}_1 \land \mathrm{Close}$ only from $\eta_+ = 4 > 3$, since
+$w_y' = b_y' \le 3$ forces $w_y + b_y \le 6 \le 7$), and decreases
+$3(n - w_y) + \rho_+$ by at least $3 - 2 = 1$ (symmetrically for $w_y > b_y$).
+By induction on $\mu(p)$ (\leandecl{mate\lu of\lu inv}{1068}), White forces
+mate from $p_0(n)$ within $6 n^2 (3 n + 6) + 2$ moves.
+\end{proof}
+
+\section{Smooth \texorpdfstring{$\ell_\infty$}{l-infinity} Exponential Potential Calculus}\label{sec:mgf}
+
+To convert directional drift bounds into Chebyshev displacement bounds without
+any singularity along $|x| = |y|$, define for $\beta > 0$ and $(x, y) \in \R^2$
+(\leandecl{mgf}{1179}, \leandecl{gradX}{1182}, and \leandecl{gradY}{1185}):
+\[
+  Z_\beta(x, y) = e^{\beta x} + e^{-\beta x} + e^{\beta y} + e^{-\beta y} > 0,
+  \qquad
+  u_\beta(x, y) = (u_1, u_2)
+  = \left(\frac{e^{\beta x} - e^{-\beta x}}{Z_\beta(x, y)},\,
+          \frac{e^{\beta y} - e^{-\beta y}}{Z_\beta(x, y)}\right).
+\]
+
+\begin{lemma}[Smooth $\ell_\infty$ potential inequalities]\label{lem:mgf}
+See \leandecl{grad\lu l1\lu le\lu one}{1193},
+\leandecl{mgf\lu zero\lu le}{1207},
+\leandecl{mgf\lu block\lu step}{1233}, and
+\leandecl{max\lu le\lu of\lu mgf\lu le}{1283}. Let $\beta > 0$ and
+$x, y \in \R$.
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+  \item $|u_1| + |u_2| \le 1$.
+  \item $Z_\beta(0, 0) = 4 \le e^2$.
+  \item If $\beta L \le 1$ and $|\Delta x| \le L$, $|\Delta y| \le L$, then
+    \[
+      Z_\beta(x + \Delta x, y + \Delta y)
+      \le Z_\beta(x, y)
+        \exp\Bigl(\beta\bigl(u_1 \Delta x + u_2 \Delta y + \beta L^2\bigr)\Bigr).
+    \]
+  \item If $Z_\beta(x, y) \le \exp(2 + \beta S)$ for some $S \in \R$, then
+    $\max(|x|, |y|) \le S + 2/\beta$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(1) For every $a \in \R$, positivity of $e^{\pm a}$ gives
+$|e^a - e^{-a}| \le e^a + e^{-a}$; summing over $a = \beta x$ and $a = \beta y$
+yields $|e^{\beta x} - e^{-\beta x}| + |e^{\beta y} - e^{-\beta y}|
+\le Z_\beta(x, y)$.
+
+(2) From $1 + 1 \le e^1$ we obtain $Z_\beta(0, 0) = 4 = 2^2 \le e^2$.
+
+(3) For $|t| \le 1$, the elementary Taylor tail bound gives
+$|e^t - (1 + t)| \le \frac{3}{4} t^2 \le t^2$, hence $e^t \le 1 + t + t^2$
+(\leandecl{exp\lu quad\lu le}{1169}). Applying this to each
+$t \in \{\pm \beta \Delta x, \pm \beta \Delta y\}$ (satisfying
+$|t| \le \beta L \le 1$ and $t^2 \le (\beta L)^2$) gives
+$e^{\pm \beta(x + \Delta x)} \le e^{\pm \beta x}(1 \pm \beta \Delta x +
+(\beta L)^2)$, and similarly for $y$. Summing all four bounds and using
+$1 + w \le e^w$ yields
+\begin{align*}
+  Z_\beta(x + \Delta x, y + \Delta y)
+  &\le Z_\beta(x, y)\bigl(1 + (\beta L)^2\bigr)
+    + \beta \Delta x (e^{\beta x} - e^{-\beta x})
+    + \beta \Delta y (e^{\beta y} - e^{-\beta y}) \\
+  &= Z_\beta(x, y)
+    \Bigl(1 + \beta\bigl(u_1 \Delta x + u_2 \Delta y + \beta L^2\bigr)\Bigr) \\
+  &\le Z_\beta(x, y)
+    \exp\Bigl(\beta\bigl(u_1 \Delta x + u_2 \Delta y + \beta L^2\bigr)\Bigr).
+\end{align*}
+
+(4) Since $\max(|x|, |y|) \in \{x, -x, y, -y\}$ and all four summands of
+$Z_\beta(x, y)$ are positive,
+$e^{\beta \max(|x|, |y|)} \le Z_\beta(x, y) \le e^{2 + \beta S}$; monotonicity
+of $\exp$ and division by $\beta > 0$ give $\max(|x|, |y|) \le S + 2/\beta$.
+\end{proof}
+
+Both Stage~1 and Stage~2 exploit dihedral $D_4$ symmetry
+(\leandecl{octX}{1297}, \leandecl{octY}{1302}, and
+\leandecl{exists\lu oct\lu norm}{1364}): for any $(u_1, u_2) \in \R^2$,
+choosing signs $\varepsilon_1, \varepsilon_2 \in \{\pm 1\}$ with
+$u_i = \varepsilon_i |u_i|$ and swapping coordinates when $|u_1| < |u_2|$
+produces a $\Z$-linear isometry $T_\sigma : \Z^2 \to \Z^2$ and reals
+$0 \le u_y \le u_x$ with $u_x + u_y = |u_1| + |u_2|$ such that
+$u_1 d_x + u_2 d_y = u_x (T_\sigma d)_x + u_y (T_\sigma d)_y$ for all
+$d \in \Z^2$ and $T_\sigma$ preserves the origin, the Chebyshev norm, king
+steps, and the X-ray empress relation $\cX$.
+
+\section{Stage 1: The Pre-Rendezvous Lone-Empress Supermartingale}\label{sec:stage1}
+
+We first analyze the game while White's king lies at Chebyshev distance at
+least $4$ from Black's king. After translating Black's king to the origin and
+applying $T_\sigma$, put $(\ell_x, \ell_y) = \frac{18}{5}(u_x, u_y)$, so
+$0 \le \ell_y \le \ell_x$ and $\ell_x + \ell_y \le \frac{18}{5}$. Define the
+closed-form potential $\Phi_1(\ell_x, \ell_y; e_x, e_y)$ on $\Z^2$
+(\leandecl{s1Pot}{1378}) by
+\[
+  \Phi_1(\ell_x, \ell_y; e_x, e_y) =
+  \begin{cases}
+    \ell_y & \text{if } \ell_y \le 1 \text{ and } (e_x, e_y) = (-1, -3), \\
+    0 & \text{if } \ell_y \le 1 \text{ and } (e_x, e_y) \ne (-1, -3), \\
+    \ell_x - \ell_y & \text{if } \ell_y > 1 \text{ and } (e_x, e_y) = (-1, -3), \\
+    \max(0, \ell_x - \ell_y - 1) & \text{if } \ell_y > 1,\
+      (e_x, e_y) \ne (-1, -3),\ \text{and } \cX(e_x, e_y; -1, -3), \\
+    0 & \text{otherwise.}
+  \end{cases}
+\]
+Everywhere $0 \le \Phi_1(\ell_x, \ell_y; e_x, e_y) \le 2$
+(\leandecl{s1Pot\lu bounds}{1385}): for $\ell_y \le 1$ its values lie in
+$[0, 1]$, and for $\ell_y > 1$ we have
+$0 \le \ell_x - \ell_y = (\ell_x + \ell_y) - 2 \ell_y < \frac{18}{5} - 2
+= \frac{8}{5} < 2$. Geometrically, $(-1, -3)$ is the unique relative empress
+square in the oriented octant $\ell_x \ge \ell_y \ge 0$ cutting off all five
+non-positive drift offsets $(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 0)$
+simultaneously (via rook file $d_x = -1$ and knight offset $(1, 2)$ to
+$(0, -1)$), leaving $(0, 1)$ (cost $\ell_y$), $(1, -1)$ (cost
+$\ell_x - \ell_y$), $(1, 0)$, and $(1, 1)$. The potential $\Phi_1$ pre-charges
+$(-1, -3)$ (smoothed across $\ell_y = 1$) and, when $\ell_x - \ell_y > 1$, its
+one-move precursor set $\{e : \cX(e; -1, -3)\}$ by $\ell_x - \ell_y - 1$.
+
+\begin{lemma}[One-step lone-empress inequalities]\label{lem:s1-step}
+See \leandecl{s1\lu zero\lu reply}{1404},
+\leandecl{s1\lu wmove}{1452}, and \leandecl{s1\lu emove}{1495}. Suppose
+$0 \le \ell_y \le \ell_x$ and $\ell_x + \ell_y \le \frac{18}{5}$.
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+  \item For every $(e_x, e_y) \in \Z^2$ with $\max(|e_x|, |e_y|) \ge 2$, there
+    exists $d = (d_x, d_y) \in \{-1, 0, 1\}^2 \setminus \{(0, 0)\}$ with
+    $\neg \cX(e_x - d_x, e_y - d_y; 0, 0)$ such that
+    \[
+      \ell_x d_x + \ell_y d_y
+      + \Phi_1(\ell_x, \ell_y; e_x - d_x, e_y - d_y)
+      - \Phi_1(\ell_x, \ell_y; e_x, e_y) \le 0.
+    \]
+  \item For all $(e_x, e_y), (e_x', e_y') \in \Z^2$ with
+    $\cX(e_x, e_y; e_x', e_y')$ and $\max(|e_x'|, |e_y'|) \ge 2$, there exists
+    $d = (d_x, d_y) \in \{-1, 0, 1\}^2 \setminus \{(0, 0)\}$ with
+    $\neg \cX(e_x' - d_x, e_y' - d_y; 0, 0)$ such that
+    \[
+      \ell_x d_x + \ell_y d_y
+      + \Phi_1(\ell_x, \ell_y; e_x' - d_x, e_y' - d_y)
+      - \Phi_1(\ell_x, \ell_y; e_x, e_y) \le 1.
+    \]
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Observe first the off-peak bound $\Phi_1(\ell_x, \ell_y; f_x, f_y) \le \ell_y$
+for every $(f_x, f_y) \ne (-1, -3)$: for $\ell_y \le 1$ the left-hand side is
+$0$, while for $\ell_y > 1$ it is at most $\max(0, \ell_x - \ell_y - 1)$ and
+$(\ell_x - \ell_y - 1) - \ell_y = (\ell_x + \ell_y) - 3 \ell_y - 1
+\le \frac{18}{5} - 4 = -\frac{2}{5} < 0$. We now inspect $e' = (e_x', e_y')$
+with $\max(|e_x'|, |e_y'|) \ge 2$ (setting $e' = e$ in~(1)):
+\begin{itemize}[leftmargin=2em]
+  \item \emph{Case 1: $e' = (-1, -3)$.} If $\ell_y \le 1$, take $d = (0, 1)$;
+    then $e' - d = (-1, -4)$ evades check and has $\Phi_1 = 0$, giving
+    $\ell_y = \Phi_1(-1, -3)$ (hence $0$ in~(1) and
+    $\ell_y \le 1 \le 1 + \Phi_1(e)$ in~(2)). If $\ell_y > 1$, take
+    $d = (1, -1)$; then $e' - d = (-2, -2)$ evades check and obeys
+    $\neg \cX(-2, -2; -1, -3)$, so $\Phi_1(-2, -2) = 0$ and the sum is
+    $\ell_x - \ell_y = \Phi_1(-1, -3)$ (giving $0$ in~(1), while in~(2)
+    $\cX(e; -1, -3)$ gives $\Phi_1(e) \ge \ell_x - \ell_y - 1$ and hence
+    $(\ell_x - \ell_y) - \Phi_1(e) \le 1$).
+  \item \emph{Case 2: $e' = (-1, -4)$.} Take $d = (0, -1)$, so
+    $e' - d = (-1, -3)$ evades check. If $\ell_y \le 1$, then
+    $-\ell_y + \Phi_1(-1, -3) = 0$, giving both~(1) and~(2). If $\ell_y > 1$,
+    then $-\ell_y + \Phi_1(-1, -3) = \ell_x - 2 \ell_y
+    = (\ell_x + \ell_y) - 3 \ell_y < \frac{18}{5} - 3 = \frac{3}{5} < 1$,
+    giving~(2) since $\Phi_1(e) \ge 0$; in~(1), $\cX(-1, -4; -1, -3)$ ensures
+    $\Phi_1(-1, -4) \ge \ell_x - \ell_y - 1$, giving
+    $(\ell_x - 2 \ell_y) - (\ell_x - \ell_y - 1) = 1 - \ell_y < 0$.
+  \item \emph{Case 3: $e' \notin \{(-1, -3), (-1, -4)\}$.} Since
+    $\Phi_1(e) \ge 0$, it suffices in both~(1) and~(2) to choose a non-checked
+    $d \ne (0, 0)$ with $\ell_x d_x + \ell_y d_y + \Phi_1(e' - d) \le 0$. If
+    $\neg \cX(e_x' + 1, e_y' + 1; 0, 0)$, take $d = (-1, -1)$: when
+    $e' + (1, 1) = (-1, -3)$, $\Phi_1(-1, -3) \le \ell_x + \ell_y$, and
+    otherwise $\Phi_1(e' + (1, 1)) \le \ell_y \le \ell_x + \ell_y$. Otherwise
+    $\cX(e_x' + 1, e_y' + 1; 0, 0)$ holds: if $e_x' = -1$ (so $|e_y'| \ge 2$
+    and $e_y' \notin \{-3, -4\}$), take $d = (0, -1)$ to reach
+    $(-1, e_y' + 1)$ with $e_y' + 1 \notin \{-3, -2, 0, 2\}$; else if
+    $e' = (-3, -1)$, take $d = (-1, 1)$ to reach $(-2, -2)$ with $\Phi_1 = 0$
+    and $-\ell_x + \ell_y \le 0$; else if $e_y' = -1$ ($|e_x'| \ge 2$,
+    $e_x' \ne -3$), take $d = (-1, 0)$ to reach $(e_x' + 1, -1)$ with
+    $e_x' + 1 \notin \{-2, 0, 2\}$; else $\{|e_x' + 1|, |e_y' + 1|\} = \{1, 2\}$
+    with $\max(|e_x'|, |e_y'|) \ge 2$, leaving $(-3, 0), (-2, -3)$ (take
+    $d = (0, -1)$ to $(-3, 1), (-2, -2)$) and $(-3, -2), (-2, 1), (0, -3),
+    (1, -2)$ (take $d = (-1, 0)$ to $(-2, -2), (-1, 1), (1, -3), (2, -2)$),
+    each avoiding check and $(-1, -3)$ and satisfying the off-peak bound.
+    \qedhere
+\end{itemize}
+\end{proof}
+
+Call a position $p$ \emph{Stage-1 active} (\leandecl{s1Active}{1532}) if
+$\max(|W_1 - B_1|, |W_2 - B_2|) \ge 4$ and
+$M(B) = \max(|B_1 - c|, |B_2 - c|) \le c - 2$ ($c = \lfloor n/2 \rfloor$). Then
+$1 \le B_1, B_2 \le n - 2$ (excluding checkmate by Lemma~\ref{lem:interior}),
+and after any White move $p \to q$ and step $d \in \{-1, 0, 1\}^2$ we have
+$\max(|W_{q,1} - (B_1 + d_x)|, |W_{q,2} - (B_2 + d_y)|) \ge 2$. If
+$E_q = \mathrm{some}(e')$ has $\max(|e_1' - B_1|, |e_2' - B_2|) \le 1$, Black
+captures $e'$ and contradicts $\mathrm{Win}_m(p)$ by
+Lemma~\ref{lem:finite}(1); otherwise Lemma~\ref{lem:s1-step} applies.
+
+\begin{proposition}[Stage-1 displacement bound]\label{prop:s1-run}
+Let $L \ge 1$, $\beta = L^{-2}$, and $c = \lfloor n/2 \rfloor$. If $p$ is a
+legal non-checked position with $E_p = \mathrm{some}(e)$ and
+$\mathrm{Win}_m(p)$, then there exist $K_1, E_1 \in \N$ with
+$K_1 + E_1 \le m$ and a legal non-checked position $p_1$ with
+$E_{p_1} = \mathrm{some}(e_1)$ that is not Stage-1 active such that
+$\mathrm{Win}_{m - (K_1 + E_1)}(p_1)$,
+$\max(|W_{p_1,1} - W_{p,1}|, |W_{p_1,2} - W_{p,2}|) \le K_1$, and
+\[
+  Z_\beta(B_{p_1,1} - c, B_{p_1,2} - c)
+  \le Z_\beta(B_{p,1} - c, B_{p,2} - c)
+    \exp\left(\beta\left(\frac{5}{18} E_1 + \frac{2}{L}(K_1 + E_1) + 2\right)\right).
+\]
+Formally proved via \leandecl{s1\lu block\lu aux}{1708},
+\leandecl{s1\lu block}{1766}, and \leandecl{stage1\lu run}{1826}.
+\end{proposition}
+
+\begin{proof}
+In a single block starting at $p$ with frozen gradient
+$(u_1, u_2) = u_\beta(B_{p,1} - c, B_{p,2} - c)$ ($|u_1| + |u_2| \le 1$ by
+Lemma~\ref{lem:mgf}(1)), apply $T_\sigma$ and telescope
+Lemma~\ref{lem:s1-step} for at most $L$ moves, halting immediately upon reaching
+a non-active state. If the block executes $k_w$ White king moves and $k_e$
+White empress moves ($k_w + k_e \le L$), then $W$ shifts by at most $k_w$ in
+each coordinate, $B$ shifts by $(\Delta x, \Delta y)$ with
+$|\Delta x|, |\Delta y| \le k_w + k_e \le L$, and $\Phi_1 \in [0, 2]$ yields
+$\frac{18}{5}(u_1 \Delta x + u_2 \Delta y) \le k_e + \Phi_1(p) - \Phi_1(p')
+\le k_e + 2$, whence
+$u_1 \Delta x + u_2 \Delta y + \beta L^2 \le \frac{5}{18} k_e + \frac{5}{9} + 1
+< \frac{5}{18} k_e + 2$ (as $\beta L^2 = 1$). Since $\beta L = L^{-1} \le 1$,
+Lemma~\ref{lem:mgf}(3) gives a single-block factor of
+$\exp\bigl(\beta(\frac{5}{18} k_e + 2)\bigr)$. Iterating blocks by strong
+induction on $m$ rewrites $2 = \frac{2}{L}(k_w + k_e)$ on every full
+non-terminal block of length $L$ and bounds the terminal block constant by
+$2 \le \frac{2}{L}(k_w + k_e) + 2$.
+\end{proof}
+
+\section{Stage 2: Five-Interval X-Ray Afterstate Certificates}\label{sec:stage2}
+
+\subsection{Finite-state clamped X-ray abstraction}\label{subsec:clamp}
+
+For $R \in \N$ and $z \in \Z$, define the clamping map
+$\mathrm{cl}_R(z) = \max(-R, \min(R, z))$ (\leandecl{xCl}{1876}). Given a
+Black-to-move position
+$q = (W, B, \mathrm{some}(e))$ and a $D_4$ map $T_\sigma$, let
+$(w_x, w_y) = T_\sigma(W - B)$ and $(e_x, e_y) = T_\sigma(e - B)$, and form
+\[
+  (\bar{w}_x, \bar{w}_y, \bar{e}_x, \bar{e}_y)
+  = \bigl(\mathrm{cl}_4(w_x),\, \mathrm{cl}_4(w_y),\,
+          \mathrm{cl}_5(e_x),\, \mathrm{cl}_5(e_y)\bigr)
+  \in [-4, 4]^2 \times [-5, 5]^2.
+\]
+The finite set $\cV \subset [-4, 4]^2 \times [-5, 5]^2$ of \emph{valid
+non-capturable abstract states} (\leandecl{xValid}{1906}, of size
+$|\cV| = 8056$) consists of those
+tuples satisfying three conditions: (i) $\max(|\bar{w}_x|, |\bar{w}_y|) \ge 2$
+and $(\bar{e}_x, \bar{e}_y) \ne (0, 0)$; (ii) if
+$\max(|\bar{w}_x|, |\bar{w}_y|) \le 3$, then
+$(\bar{w}_x, \bar{w}_y) \ne (\bar{e}_x, \bar{e}_y)$; and (iii) if
+$\max(|\bar{e}_x|, |\bar{e}_y|) \le 1$, then
+$\max(|\bar{e}_x - \bar{w}_x|, |\bar{e}_y - \bar{w}_y|) \le 1$.
+
+An abstract step $d = (d_x, d_y) \in \{-1, 0, 1\}^2 \setminus \{(0, 0)\}$ is
+\emph{admissible} (\leandecl{xBOk}{1883}) at $(\bar{w}, \bar{e})$ if
+$\max(|d_x - \bar{w}_x|, |d_y - \bar{w}_y|) \ge 2$ and
+$\neg \cX(\bar{e}_x, \bar{e}_y; d_x, d_y)$. Define the clamped shift relation
+$\mathrm{Sh}_R(c, d, c')$ (\leandecl{xSh}{1886}) for $c, c' \in [-R, R]$ and
+$|d| \le 1$ by: for $c = -R$, $c' \in \{-R, -R + 1\}$ if $d = -1$ and
+$c' = -R$ otherwise; for $c = R$, $c' \in \{R - 1, R\}$ if $d = 1$ and
+$c' = R$ otherwise; and for $|c| < R$, $c' = \mathrm{cl}_R(c - d)$. Likewise
+define $\mathrm{CanK}(f, k, t)$ (\leandecl{xCanK}{1893}) for
+$f, t \in [-5, 5]$ and $|k| \le 2$ by $t \le -5 + \max(0, k)$ if $f = -5$,
+$t \ge 5 + \min(0, k)$ if $f = 5$, and $t = \mathrm{cl}_5(f + k)$ if
+$|f| \le 4$, and define the abstract X-ray empress relation
+$\overline{\cX}(f_x, f_y; t_x, t_y)$ (\leandecl{xXMv}{1899}) by $f_x = t_x$,
+or $f_y = t_y$, or $\mathrm{CanK}(f_x, k_x, t_x) \land
+\mathrm{CanK}(f_y, k_y, t_y)$ for some $\{|k_x|, |k_y|\} = \{1, 2\}$.
+
+\begin{lemma}[Soundness of the clamped X-ray abstraction]\label{lem:clamp}
+See \leandecl{xCl\lu xSh}{1928}, \leandecl{xCl\lu adj}{1932},
+\leandecl{xCl\lu xmv}{1939}, \leandecl{xCl\lu valid}{1959}, and
+\leandecl{xCl\lu bok}{1979}. Let $w_x, w_y, e_x, e_y \in \Z$.
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
+  \item If $\max(|w_x|, |w_y|) \ge 2$, $(e_x, e_y) \notin \{(0, 0),
+    (w_x, w_y)\}$, and $\neg\bigl(\max(|e_x|, |e_y|) \le 1 \land
+    \max(|e_x - w_x|, |e_y - w_y|) \ge 2\bigr)$, then
+    $(\mathrm{cl}_4(w_x), \mathrm{cl}_4(w_y), \mathrm{cl}_5(e_x),
+    \mathrm{cl}_5(e_y)) \in \cV$.
+  \item Every step $d \in \{-1, 0, 1\}^2 \setminus \{(0, 0)\}$ admissible at
+    $(\mathrm{cl}_4(w_x), \mathrm{cl}_4(w_y), \mathrm{cl}_5(e_x),
+    \mathrm{cl}_5(e_y))$ satisfies $\max(|w_x - d_x|, |w_y - d_y|) \ge 2$ and
+    $\neg \cX(e_x - d_x, e_y - d_y; 0, 0)$.
+  \item For every $R \ge 1$, $z \in \Z$, and $|d|, |s| \le 1$,
+    $\mathrm{Sh}_R(\mathrm{cl}_R(z), d, \mathrm{cl}_R(z - d))$ and
+    $|\mathrm{cl}_4(z + s) - \mathrm{cl}_4(z)| \le 1$ hold; and
+    $\cX(f_x, f_y; t_x, t_y)$ implies
+    $\overline{\cX}(\mathrm{cl}_5(f_x), \mathrm{cl}_5(f_y);
+    \mathrm{cl}_5(t_x), \mathrm{cl}_5(t_y))$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Each claim follows by direct threshold analysis. In~(2), because
+$|d_x|, |d_y| \le 1$, the clamping radii $4 \ge 1 + 2$ and $5 \ge 1 + 3$ exceed
+all distances tested against $d$, so
+$|\mathrm{cl}_4(w_x) - d_x| \le 1 \iff |w_x - d_x| \le 1$,
+$\mathrm{cl}_5(e_x) = d_x \iff e_x = d_x$, and
+$|\mathrm{cl}_5(e_x) - d_x| = j \iff |e_x - d_x| = j$ for $j \in \{1, 2\}$
+(and likewise for the second coordinate). In~(3), if $z \le -R$ then
+$\mathrm{cl}_R(z - d) \in \{-R, -R + 1\}$ when $d = -1$ and
+$\mathrm{cl}_R(z - d) = -R$ when $d \in \{0, 1\}$, symmetrically for
+$z \ge R$, and tautologically for $|z| < R$; $\mathrm{cl}_4$ is $1$-Lipschitz;
+and $\cX(f; t)$ preserves coordinate equality under $\mathrm{cl}_5$ for rook
+slides and satisfies $\mathrm{CanK}(\mathrm{cl}_5(f_i), k_i,
+\mathrm{cl}_5(f_i + k_i))$ for all eight knight offsets.
+\end{proof}
+
+\subsection{Five-interval integer Bellman certificates}\label{subsec:bellman}
+
+For integers $S > 0$, $P > 0$, and $0 \le a_1 < a_2 \le S$ with
+$P/S = \frac{5}{13}$, define the worst-case endpoint cost on
+$\alpha \in [a_1/S, a_2/S]$ (\leandecl{xCost}{1913}) by
+\[
+  C_{S,P,a_1,a_2}(d_x, d_y)
+  = \max\bigl(a_1 d_x + (S - a_1) d_y - P,\, a_2 d_x + (S - a_2) d_y - P\bigr).
+\]
+By affinity in $\alpha$, every $\alpha \in [a_1/S, a_2/S]$ satisfies
+$S(\alpha d_x + (1 - \alpha) d_y) - P \le C_{S,P,a_1,a_2}(d_x, d_y)$
+(\leandecl{xCost\lu convex}{3360}). An \emph{afterstate certificate} on
+$[a_1/S, a_2/S]$ is a function $g : \Z^4 \to \N$ supported in
+$[-4, 4]^2 \times [-5, 5]^2$ obeying $0 \le g \le 2 S$ and the minimax Bellman
+inequality (\leandecl{xStepOk}{1920})
+\[
+  \min_{\substack{d \in \{-1,0,1\}^2 \setminus \{(0,0)\} \\
+                  d\text{ adm.\ at }(\bar{w},\bar{e})}}
+  \left(C_{S,P,a_1,a_2}(d)
+    + \max_{\substack{\mathrm{Sh}_4(\bar{w},d,r) \\ \mathrm{Sh}_5(\bar{e},d,f)}}
+      \max\Bigl\{\max_{\|r'-r\|_\infty \le 1} g(r', f),\,
+                 \max_{\overline{\cX}(f;t)} g(r, t)\Bigr\}\right)
+  \le g(\bar{w}, \bar{e})
+\]
+for every $(\bar{w}, \bar{e}) \in \cV$. Table~\ref{tab:certs} lists the five
+sparse least-fixed-point certificates $g_0, \dots, g_4$.
+
+\begin{table}[htbp]
+\centering
+\caption{Five-interval integer afterstate certificates covering
+$\alpha \in [\frac{1}{2}, 1]$ with drift $P/S = \frac{5}{13}$.}\label{tab:certs}
+\small
+\begin{tabular}{rllrrl}
+\toprule
+$i$ & Interval & $(S, P, a_1, a_2)$ & $|\mathrm{supp}(g_i)|$ & $\max g_i \le 2 S$ & Lean declarations \\
+\midrule
+$0$ & $[13/26, 14/26]$ & $(26, 10, 13, 14)$ & $72$  & $24 \le 52$ & \code{xP0}, \code{xE0}, \code{xP0\lu le}, \code{xP0\lu emv}, \code{xP0\lu step} \\
+$1$ & $[7/13, 8/13]$   & $(13, 5, 7, 8)$    & $254$ & $19 \le 26$ & \code{xP1}, \code{xE1}, \code{xP1\lu le}, \code{xP1\lu emv}, \code{xP1\lu step} \\
+$2$ & $[8/13, 10/13]$  & $(13, 5, 8, 10)$   & $283$ & $26 \le 26$ & \code{xP2}, \code{xE2}, \code{xP2\lu le}, \code{xP2\lu emv}, \code{xP2\lu step} \\
+$3$ & $[10/13, 12/13]$ & $(13, 5, 10, 12)$  & $279$ & $26 \le 26$ & \code{xP3}, \code{xE3}, \code{xP3\lu le}, \code{xP3\lu emv}, \code{xP3\lu step} \\
+$4$ & $[12/13, 13/13]$ & $(13, 5, 12, 13)$  & $233$ & $24 \le 26$ & \code{xP4}, \code{xE4}, \code{xP4\lu le}, \code{xP4\lu emv}, \code{xP4\lu step} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Since $14/26 = 7/13$, these five closed intervals cover $[\frac{1}{2}, 1]$
+(\leandecl{exists\lu stage2\lu cert}{3397}). Verifying each certificate
+$g_i$ (\leandecl{xP0}{2717}, \leandecl{xP1}{2878}, \leandecl{xP2}{3035},
+\leandecl{xP3}{3187}, \leandecl{xP4}{3325}) decomposes into three finite
+structural checks on $\{0, \dots, 8\}^2 \times \{0, \dots, 10\}^2$: (a)
+per-slice upper bounds $g_i(\bar{w}, \bar{e}) \le 2 S$
+(\leandecl{xChkRM}{2163}, \leandecl{xP0\lu le}{2721},
+\leandecl{xP1\lu le}{2882}, \leandecl{xP2\lu le}{3039},
+\leandecl{xP3\lu le}{3191}, \leandecl{xP4\lu le}{3329}); (b) an
+empress-transition majorant $e_i(r, f)$ (\leandecl{xE0}{2718},
+\leandecl{xE1}{2879}, \leandecl{xE2}{3036}, \leandecl{xE3}{3188},
+\leandecl{xE4}{3326}) satisfying $g_i(r, t) \le e_i(r, f)$ whenever
+$\overline{\cX}(f; t)$ holds (\leandecl{xEmvChk}{2275},
+\leandecl{xP0\lu emv}{2723}, \leandecl{xP1\lu emv}{2884},
+\leandecl{xP2\lu emv}{3041}, \leandecl{xP3\lu emv}{3193},
+\leandecl{xP4\lu emv}{3331}); and (c) nine per-$\bar{w}_x$ slice checks
+confirming for every $(\bar{w}, \bar{e}) \in \cV$ that some admissible $d$ has
+$T = g_i(\bar{w}, \bar{e}) - C_{S,P,a_1,a_2}(d) \ge 0$ dominating both
+$e_i(r, f)$ and $g_i(r', f)$ across all shifted $(r, f)$ and
+$\|r' - r\|_\infty \le 1$ (\leandecl{xSliceOk}{2598},
+\leandecl{xStepOk\lu of\lu slices}{2608}, \leandecl{xP0\lu step}{2735},
+\leandecl{xP1\lu step}{2896}, \leandecl{xP2\lu step}{3053},
+\leandecl{xP3\lu step}{3205}, \leandecl{xP4\lu step}{3343}), each discharged by
+pure kernel reduction without \code{decide} or \code{native\lu decide}.
+
+\subsection{Stage-2 block telescoping and global drift inequality}\label{subsec:s2-run}
+
+Call a position $p$ \emph{interior} (\leandecl{s2Inside}{3424}) if
+$\max(|B_1 - c|, |B_2 - c|) \le c - 2$ ($c = \lfloor n/2 \rfloor$), ensuring
+$1 \le B_1, B_2 \le n - 2$.
+
+\begin{proposition}[Stage-2 displacement bound]\label{prop:s2-run}
+Let $L \ge 1$, $\beta = L^{-2}$, and $(o_x, o_y) \in \R^2$. If $p$ is a legal
+non-checked position with $E_p = \mathrm{some}(e)$ and $\mathrm{Win}_m(p)$,
+then there exist $k \le m$ and a non-interior position $p_2$ such that
+\[
+  Z_\beta(B_{p_2,1} - o_x, B_{p_2,2} - o_y)
+  \le Z_\beta(B_{p,1} - o_x, B_{p,2} - o_y)
+    \exp\left(\beta\left(\frac{5}{13} k + \frac{3}{L} k + 3\right)\right).
+\]
+Formally proved via \leandecl{s2\lu cert\lu aux}{3466},
+\leandecl{s2\lu small\lu aux}{3654}, \leandecl{s2\lu block}{3713}, and
+\leandecl{stage2\lu run}{3800}.
+\end{proposition}
+
+\begin{proof}
+Fix a single block of at most $L$ moves starting at $p$, with frozen gradient
+$(u_1, u_2) = u_\beta(B_{p,1} - o_x, B_{p,2} - o_y)$ and
+$s = |u_1| + |u_2| \le 1$.
+
+If $s \le \frac{5}{13}$, then at each interior step White's move $p' \to q$ is
+not checkmate (Lemma~\ref{lem:interior}), so $\mathrm{Win}$ provides a legal
+reply $q \to r$ (with $E_r \ne \mathrm{none}$ by Lemma~\ref{lem:finite}(1))
+satisfying
+$u_1(B_{r,1} - B_{p',1}) + u_2(B_{r,2} - B_{p',2}) \le s \le \frac{5}{13}$;
+summing over $k \le L$ steps gives
+$u_1 \Delta x + u_2 \Delta y \le \frac{5}{13} k \le \frac{5}{13} k + 2$.
+
+If $\frac{5}{13} < s \le 1$, apply $T_\sigma$ to write
+$u_1 d_x + u_2 d_y = s(\alpha (T_\sigma d)_x + (1 - \alpha)(T_\sigma d)_y)$
+with $\alpha = u_x/s \in [\frac{1}{2}, 1]$, and pick the certificate
+$(g_i, e_i, S, P, a_1, a_2)$ from Table~\ref{tab:certs} with
+$\alpha \in [a_1/S, a_2/S]$ and $P/S = \frac{5}{13}$. For
+$q = (W_q, B_q, \mathrm{some}(e_q))$, define
+$\Psi(q) = g_i(\mathrm{cl}_4(w_x), \mathrm{cl}_4(w_y), \mathrm{cl}_5(e_x),
+\mathrm{cl}_5(e_y)) \le 2 S$ where $w = T_\sigma(W_q - B_q)$ and
+$e = T_\sigma(e_q - B_q)$ (\leandecl{qPotVal}{3428}), maintaining an upper bound
+$T_0 \in \N$ on $\Psi(q)$ initialized at $2 S$. At each interior step, White's
+move $p' \to q$ is neither checkmate nor empress-capturable, so
+Lemma~\ref{lem:clamp}(1) places its clamped state in $\cV$, the certificate
+supplies an admissible $d'$ and $T_1 \in \N$ with
+$C_{S,P,a_1,a_2}(d') + T_1 \le \Psi(q) \le T_0$, Lemma~\ref{lem:clamp}(2) makes
+$d = T_\sigma^{-1}(d')$ a legal non-capturing Black move $q \to r$, and
+Lemma~\ref{lem:clamp}(3) gives $\Psi(q') \le T_1$ for every subsequent legal
+White move $r \to q'$. Multiplying
+$S(\alpha d_x' + (1 - \alpha) d_y') - P + T_1 \le T_0$ by $s/S > 0$ and using
+$s(P/S) = \frac{5}{13} s \le \frac{5}{13}$ yields
+\[
+  u_1 d_x + u_2 d_y + \frac{s}{S} T_1 \le \frac{5}{13} + \frac{s}{S} T_0,
+\]
+which telescopes over $k \le L$ steps to
+$u_1 \Delta x + u_2 \Delta y \le \frac{5}{13} k + 2 s \le \frac{5}{13} k + 2$.
+
+In both regimes, $u_1 \Delta x + u_2 \Delta y + \beta L^2 \le \frac{5}{13} k + 3$
+and $|\Delta x|, |\Delta y| \le k \le L$, so Lemma~\ref{lem:mgf}(3) yields a
+single-block factor of $\exp\bigl(\beta(\frac{5}{13} k + 3)\bigr)$, and strong
+induction over blocks completes the proof.
+\end{proof}
+
+\section{Rendezvous Cancellation, Proof of Main Theorems, and Remarks}\label{sec:cancel}
+
+\begin{proof}[Proof of Theorem~\ref{thm:block-lb}]
+Let $n \ge 13$ and $L \ge 10$ satisfy $n \le (L + 1)^3$. By
+Proposition~\ref{prop:mate} and Lemma~\ref{lem:finite}(2) applied to
+$p_0(n) = \bigl((0, 0), (c, c), \mathrm{some}(1, 0)\bigr)$ with
+$c = \lfloor n/2 \rfloor$, there exists $m \in \N$ with $\mathrm{Win}_m(p_0(n))$
+and $m \le \mathrm{longestMate}(n)$; we prove $m \ge \frac{9}{5} n - 32 L^2$
+(\leandecl{centralPos\lu horizon\lu lower}{3837}).
+
+Put $\beta = L^{-2} > 0$, so $2/\beta = 2 L^2$. Applying
+Proposition~\ref{prop:s1-run} to $p_0(n)$ with $Z_\beta(0, 0) \le e^2$
+(Lemma~\ref{lem:mgf}(2)) and extracting via Lemma~\ref{lem:mgf}(4) gives
+$K_1, E_1 \in \N$ with $K_1 + E_1 \le m$ and a legal non-checked non-active
+position $p_1$ with $E_{p_1} = \mathrm{some}(e_1)$, $\mathrm{Win}_{m_2}(p_1)$
+for $m_2 = m - (K_1 + E_1)$, $W_{p_1,1} \le K_1$, and
+\[
+  r := \max\bigl(|B_{p_1,1} - c|,\, |B_{p_1,2} - c|\bigr)
+  \le \frac{5}{18} E_1 + \frac{2}{L}(K_1 + E_1) + 2 L^2 + 2.
+\]
+In both Stage-1 exit modes we have $c - r - 3 \le K_1$: if $p_1$ is interior,
+then $|W_{p_1,1} - B_{p_1,1}| \le 3$ and $c - B_{p_1,1} \le r$ imply
+$c - r - 3 \le B_{p_1,1} - 3 \le W_{p_1,1} \le K_1$; if $p_1$ is non-interior,
+then $r \ge c - 1$ and $c - r - 3 \le -2 < 0 \le K_1$.
+
+Next apply Proposition~\ref{prop:s2-run} to $p_1$ with horizon $m_2$ and origin
+$(o_x, o_y) = (B_{p_1,1}, B_{p_1,2})$: Lemma~\ref{lem:mgf}(2,4) and
+$k_2 \le m_2$ yield a non-interior $p_2$ with
+$\max(|B_{p_2,1} - B_{p_1,1}|, |B_{p_2,2} - B_{p_1,2}|)
+\le \frac{5}{13} m_2 + \frac{3}{L} m_2 + 2 L^2 + 3$. Since
+$\max(|B_{p_2,1} - c|, |B_{p_2,2} - c|) \ge c - 1$, the triangle inequality
+gives
+\[
+  c - 1 - r \le \frac{5}{13} m_2 + \frac{3}{L} m_2 + 2 L^2 + 3.
+\]
+Adding $\frac{18}{5}$ times the bound on $r$, $\frac{13}{5}$ times the bound on
+$c - 1 - r$, and $c - r - 3 \le K_1$ eliminates $r$ via
+$\frac{18}{5} - \frac{13}{5} - 1 = 0$ and recombines $K_1 + E_1 + m_2 = m$:
+\[
+  \frac{18}{5} c - \frac{13}{5} - 3
+  \le m + \frac{36}{5 L}(K_1 + E_1) + \frac{39}{5 L} m_2
+    + \left(\frac{36}{5} + \frac{26}{5}\right) L^2
+    + \left(\frac{36}{5} + \frac{39}{5}\right),
+\]
+whence $\frac{18}{5} c \le m + \frac{8}{L} m + \frac{62}{5} L^2 + \frac{103}{5}$
+(as $\frac{36}{5} < \frac{39}{5} < 8$). If $m \ge \frac{9}{5} n$ the result is
+immediate. Otherwise $m < \frac{9}{5} n$; since $L \ge 10$ gives
+$n \le (L + 1)^3 \le \frac{1331}{1000} L^3$, we have
+$\frac{8}{L} m \le \frac{23958}{1250} L^2 < \frac{192}{10} L^2$. Using
+$2 c \ge n - 1$ (so $\frac{9}{5} n \le \frac{18}{5} c + \frac{9}{5}$) and
+$L^2 \ge 100$ concludes
+\[
+  \frac{9}{5} n - m
+  \le \left(\frac{192}{10} + \frac{62}{5}\right) L^2 + \frac{112}{5}
+  = \frac{158}{5} L^2 + \frac{112}{5}
+  \le \left(\frac{158}{5} + \frac{112}{500}\right) L^2
+  < 32\,L^2. \qedhere
+\]
+\end{proof}
+
+\begin{proof}[Proof of Corollaries~\ref{cor:deficit} and~\ref{cor:liminf} and Theorem~\ref{thm:disproof}]
+For every $n \ge 1000 = 10^3$, induction provides $L \ge 10$ with
+$L^3 \le n < (L + 1)^3$ (\leandecl{exists\lu cube\lu root\lu interval}{3980}).
+Setting $d = \frac{9}{5} n - \mathrm{longestMate}(n)$,
+Theorem~\ref{thm:block-lb} gives $d \le 32 L^2$, so either $d \le 0$ (whence
+$d^3 \le 0 \le 32768\,n^2$) or $0 < d^3 \le 32^3 L^6 = 32768 (L^3)^2
+\le 32768\,n^2$, proving Corollary~\ref{cor:deficit}. Given $c < \frac{9}{5}$,
+put $\varepsilon = \frac{9}{5} - c > 0$ and take $N_0 > 32768/\varepsilon^3$;
+for all $n \ge \max(1000, N_0)$, $\mathrm{longestMate}(n)/n < c$ would imply
+$\varepsilon^3 n^3 < d^3 \le 32768\,n^2$, contradicting
+$\varepsilon^3 n > 32768$, which proves Corollary~\ref{cor:liminf}. Finally, if
+$\mathrm{longestMate}(n)/n \to \frac{7}{4}$, then eventually
+$\mathrm{longestMate}(n)/n < \frac{71}{40}$, contradicting
+Corollary~\ref{cor:liminf} at $c = \frac{71}{40} \in (\frac{7}{4}, \frac{9}{5})$
+and proving Theorem~\ref{thm:disproof}.
+\end{proof}
+
+\subsection{Conjectured sharp constant}\label{subsec:sharp}
+
+\begin{remark}[Predicted limit $19/10$ and finite-size bias]\label{rem:sharp}
+For each direction $u = (u_1, u_2)$ in the positive octant with
+$u_1 + u_2 = 1$, let $v^\star(u)$ denote the minimax drift per move of the
+full-information relative game with White's king and empress near Black's king.
+Both the axis $u = (1, 0)$ and the diagonal $u = (\frac{1}{2}, \frac{1}{2})$
+have $v^\star(u) = \frac{1}{3}$, whereas $v^\star$ achieves its maximum in the
+interior at $u^\star = (\frac{4}{7}, \frac{3}{7})$, where pairing an asymmetric
+$6$-move forcing cycle of shift $(+3, +1)$ with a $4$-move forcing cycle of
+shift $(+1, +2)$ drives Black diagonally by $(+5, +5)$ every $14$ moves and
+yields $\max_{\|u\|_1 \le 1} v^\star(u) = v^\star(\frac{4}{7}, \frac{3}{7})
+= \frac{5}{14} \approx 0.357143$. Since the pre-rendezvous lone-empress inverse
+speed extends from $\frac{18}{5}$ to $\frac{19}{5} = 1 + \frac{14}{5}$ (and
+edge mating takes $O(1)$ moves), we conjecture that
+\[
+  \lim_{n \to \infty} \frac{\mathrm{longestMate}(n)}{n}
+  = \frac{1}{2} + \frac{1/2}{5/14} = \frac{19}{10} = 1.9,
+\]
+with a negative $\Theta(\sqrt{n})$ correction: empirically,
+$1.9\,n - 1.25\sqrt{n}$ agrees with Kot\v{e}\v{s}ovec's exact table $a(n)$ to
+within $1.2$ moves across all $3 \le n \le 40$ (including
+$1.9 \cdot 40 - 1.25\sqrt{40} \approx 68.09$ versus $a(40) = 68$), explaining
+why data through $n = 40$ suggested $\frac{7}{4} n$. The same smooth
+$\ell_\infty$ block potential and afterstate-certificate method applies to
+companion open conjectures in~\cite{Kotesovec13sisters} such as A225557 and
+A225552.
+\end{remark}
+
+\subsection{Lean 4 formalization}\label{subsec:lean}
+
+The complete proof is formalized in Lean~4 (\code{v4.35.0-rc2}) in the
+self-contained module \code{OeisA225554.lean} (4,104 lines, 17 public
+declarations in namespace \code{OeisA225554} and 593 \code{private} helper
+declarations in namespace \code{OeisA225554Impl}), importing only
+\code{Mathlib.Topology.Algebra.Ring.Real} and
+\code{Mathlib.Analysis.Complex.Exponential}---requiring no differential
+calculus, logarithms, or external solvers. All four exported theorems are
+verified via \code{\#print axioms} (at lines 4081, 4088, 4095, and 4102) to
+depend strictly on \code{propext}, \code{Classical.choice}, and
+\code{Quot.sound}, with zero \code{sorry}, zero \code{decide} or
+\code{native\lu decide}, and default elaboration limits.
+Table~\ref{tab:lean-map} summarizes the formalization layout.
+
+\begin{table}[htbp]
+\centering
+\caption{Structure of \code{OeisA225554.lean} and correspondence with this
+paper.}\label{tab:lean-map}
+\small
+\begin{tabular}{ll>{\raggedright\arraybackslash}p{4.35in}}
+\toprule
+Lines & Section & Key declarations and contents \\
+\midrule
+1--126     & Sec.~\ref{subsec:rules} & Game rules and \code{longestMate} (13 public definitions) \\
+127--1165  & Sec.~\ref{sec:rules} & Finiteness, \code{not\lu checkmate\lu interior}, \code{centralPos\lu mates} (Lemmas~\ref{lem:finite}--\ref{lem:interior}, Prop.~\ref{prop:mate}) \\
+1166--1374 & Sec.~\ref{sec:mgf} & Smooth $\ell_\infty$ potential \code{mgf}, \code{mgf\lu block\lu step}, and $D_4$ octant reduction (Lemma~\ref{lem:mgf}) \\
+1375--1872 & Sec.~\ref{sec:stage1} & Lone-empress potential \code{s1Pot} and \code{stage1\lu run} (Lemma~\ref{lem:s1-step}, Prop.~\ref{prop:s1-run}) \\
+1873--3833 & Sec.~\ref{sec:stage2} & X-ray abstraction, certificates \code{xP0}--\code{xP4}, and \code{stage2\lu run} (Lemma~\ref{lem:clamp}, Prop.~\ref{prop:s2-run}) \\
+3834--4104 & Sec.~\ref{sec:cancel} & Rendezvous cancellation, Theorems~\ref{thm:block-lb} and~\ref{thm:disproof}, Corollaries~\ref{cor:deficit}--\ref{cor:liminf}, and axiom checks \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{thebibliography}{99}
+
+\bibitem{Blackwell56}
+D.~Blackwell,
+\emph{An analog of the minimax theorem for vector payoffs},
+Pacific J. Math. \textbf{6} (1956), no.~1, 1--8,
+\texttt{doi:10.2140/pjm.1956.6.1}.
+
+\bibitem{FraenkelLichtenstein81}
+A.~S. Fraenkel and D.~Lichtenstein,
+\emph{Computing a perfect strategy for $n \times n$ chess requires time
+exponential in $n$},
+J. Combin. Theory Ser. A \textbf{31} (1981), no.~2, 199--214,
+\texttt{doi:10.1016/0097-3165(81)90016-9}.
+
+\bibitem{Kotesovec01}
+V.~Kot\v{e}\v{s}ovec,
+\emph{King and two generalised knights against king},
+ICGA J. \textbf{24} (2001), no.~2, 105--107.
+
+\bibitem{Kotesovec13}
+V.~Kot\v{e}\v{s}ovec,
+\emph{Sequence A225554: Longest checkmate in king and empress versus king
+endgame on an $n \times n$ chessboard},
+The On-Line Encyclopedia of Integer Sequences, OEIS Foundation Inc.,
+May~10, 2013, \url{https://oeis.org/A225554}.
+
+\bibitem{Kotesovec13book}
+V.~Kot\v{e}\v{s}ovec,
+\emph{Fairy Chess Endings on an $n \times n$ Chessboard},
+Electronic edition of chess booklets by V\'aclav Kot\v{e}\v{s}ovec, vol.~8,
+Prague, July~19, 2013, p.~363; 2nd ed., Prague, December~20, 2017, p.~543.
+
+\bibitem{Kotesovec13sisters}
+V.~Kot\v{e}\v{s}ovec,
+\emph{Sequences A225551, A225552, A225553, A225555, A225556, and A225557:
+Longest checkmates on an $n \times n$ chessboard},
+The On-Line Encyclopedia of Integer Sequences, OEIS Foundation Inc., 2013,
+\url{https://oeis.org/A225551}.
+
+\bibitem{Telesin83}
+J.~Telesin,
+\emph{Can B+S (GBR class 0011.00) give checkmate on $1000 \times 1000$
+chessboard?},
+EG \textbf{73}, vol.~V (July 1983), 190--192.
+
+\bibitem{Thompson86}
+K.~Thompson,
+\emph{Retrograde analysis of certain endgames},
+ICCA J. \textbf{9} (1986), no.~3, 131--139,
+\texttt{doi:10.3233/\allowbreak ICG-1986-9302}.
+
+\bibitem{Wastlund25}
+J.~W\"astlund,
+\emph{The bishop and knight checkmate on a large chessboard},
+in \emph{Games of No Chance~6}, Math. Sci. Res. Inst. Publ., vol.~71,
+Cambridge Univ. Press, Cambridge, 2025, pp.~357--368,
+\texttt{doi:10.1017/\allowbreak 9781009565486.016}
+(\texttt{arXiv:2405.04421}).
+
+\bibitem{Zermelo13}
+E.~Zermelo,
+\emph{\"Uber eine Anwendung der Mengenlehre auf die Theorie des Schachspiels},
+in \emph{Proceedings of the Fifth International Congress of Mathematicians
+(Cambridge, 1912)}, vol.~2, Cambridge Univ. Press, Cambridge, 1913,
+pp.~501--504.
+
+\end{thebibliography}
+
+\end{document}
